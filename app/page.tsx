@@ -15,6 +15,13 @@ type FilterTab = "All" | ContentType;
 const NAV_ITEMS: NavItem[] = ["My Feed", "Discover", "Topics", "Saved", "Sources", "Settings"];
 const FILTER_TABS: FilterTab[] = ["All", "Articles", "Videos", "Discussions", "Research"];
 
+/** Sections that aren't built yet. They are labelled and can't be opened. */
+const COMING_SOON_NAV: ReadonlySet<NavItem> = new Set<NavItem>(["Discover", "Settings"]);
+
+/** Source types Cosmos can load today. The others are labelled and can't be added. */
+const SUPPORTED_SOURCE_TYPES: ReadonlySet<SourceType> = new Set<SourceType>(["RSS Feed", "YouTube"]);
+const COMING_SOON_LABEL = "Coming soon";
+
 const TOPICS_STORAGE_KEY = "cosmos:topics";
 const SOURCES_STORAGE_KEY = "cosmos:sources";
 const BOOKMARKS_STORAGE_KEY = "cosmos:bookmarks";
@@ -781,20 +788,27 @@ function Sidebar({
         <nav className="mt-8 flex flex-col gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive = item === active;
+            const comingSoon = COMING_SOON_NAV.has(item);
             return (
               <button
                 key={item}
                 type="button"
                 onClick={() => onSelect(item)}
+                disabled={comingSoon}
                 aria-current={isActive ? "page" : undefined}
                 className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors ${
                   isActive
                     ? "bg-neutral-900 text-white shadow-sm"
-                    : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
+                    : comingSoon
+                      ? "cursor-not-allowed text-neutral-400"
+                      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
                 }`}
               >
                 <Icon className="h-[18px] w-[18px] shrink-0">{NAV_ICONS[item]}</Icon>
                 {item}
+                {comingSoon && (
+                  <span className="ml-auto text-[11px] text-neutral-500">{COMING_SOON_LABEL}</span>
+                )}
               </button>
             );
           })}
@@ -1377,8 +1391,12 @@ function SourcesView({
               className={`${inputClass(false)} appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23737373%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[length:1rem] bg-[right_1rem_center] bg-no-repeat pr-10`}
             >
               {SOURCE_TYPES.map((option) => (
-                <option key={option} value={option}>
-                  {option}
+                <option
+                  key={option}
+                  value={option}
+                  disabled={!SUPPORTED_SOURCE_TYPES.has(option)}
+                >
+                  {SUPPORTED_SOURCE_TYPES.has(option) ? option : `${option} (${COMING_SOON_LABEL})`}
                 </option>
               ))}
             </select>
@@ -1449,21 +1467,25 @@ function SourcesView({
           <>
             <h2 className="mb-4 text-sm font-medium text-neutral-500">
               {sources.length} {sources.length === 1 ? "source" : "sources"} added ·{" "}
-              {sources.filter((s) => s.enabled).length} active
+              {sources.filter((s) => s.enabled && SUPPORTED_SOURCE_TYPES.has(s.type)).length} active
             </h2>
             <ul className="flex flex-col gap-3">
-              {sources.map((source) => (
+              {sources.map((source) => {
+                // Sources of unsupported types saved earlier are kept, but shown as inactive.
+                const supported = SUPPORTED_SOURCE_TYPES.has(source.type);
+                const active = source.enabled && supported;
+                return (
                 <li
                   key={source.id}
                   className={`flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-sm transition sm:flex-row sm:items-center sm:gap-4 ${
-                    source.enabled ? "border-neutral-200" : "border-neutral-200/70 bg-neutral-50/60"
+                    active ? "border-neutral-200" : "border-neutral-200/70 bg-neutral-50/60"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`text-sm font-semibold ${
-                          source.enabled ? "text-neutral-900" : "text-neutral-400"
+                          active ? "text-neutral-900" : "text-neutral-400"
                         }`}
                       >
                         {source.name}
@@ -1471,6 +1493,9 @@ function SourcesView({
                       <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-600 ring-1 ring-indigo-100">
                         {source.type}
                       </span>
+                      {!supported && (
+                        <span className="text-[11px] text-neutral-500">{COMING_SOON_LABEL}</span>
+                      )}
                     </div>
                     <p className="mt-1 truncate text-xs text-neutral-500" title={source.url}>
                       {source.url}
@@ -1481,16 +1506,17 @@ function SourcesView({
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={source.enabled}
-                      aria-label={`${source.enabled ? "Disable" : "Enable"} ${source.name}`}
+                      aria-checked={active}
+                      aria-label={`${active ? "Disable" : "Enable"} ${source.name}`}
+                      disabled={!supported}
                       onClick={() => onToggle(source.id)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-4 focus:ring-indigo-100 ${
-                        source.enabled ? "bg-neutral-900" : "bg-neutral-200"
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed ${
+                        active ? "bg-neutral-900" : "bg-neutral-200"
                       }`}
                     >
                       <span
                         className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
-                          source.enabled ? "translate-x-5" : "translate-x-0.5"
+                          active ? "translate-x-5" : "translate-x-0.5"
                         }`}
                       />
                     </button>
@@ -1507,7 +1533,8 @@ function SourcesView({
                     </button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </>
         )}
@@ -1719,6 +1746,9 @@ export default function Home() {
     }
     if (name.length > MAX_SOURCE_NAME_LENGTH) {
       return `Names must be ${MAX_SOURCE_NAME_LENGTH} characters or fewer.`;
+    }
+    if (!SUPPORTED_SOURCE_TYPES.has(input.type)) {
+      return `${input.type} sources are coming soon.`;
     }
     if (!input.url.trim()) {
       return input.type === "YouTube"

@@ -534,12 +534,6 @@ function GlobeScene({
 
   // Layout and geometry are rebuilt only when layout settings change.
   const layout = useMemo(() => createGlobeLayout(layoutOptions), [layoutOptions]);
-  console.log("Globe diagnostic:", {
-  contentMode: layoutOptions.contentMode,
-  itemIds: layoutOptions.itemIds.length,
-  nodes: layout.nodes.length,
-  edges: layout.edges.length,
-});
   const geometries = useMemo(
     () => buildGeometries(layout, layoutOptions.pulseChance, layoutOptions.seed),
     [layout, layoutOptions.pulseChance, layoutOptions.seed]
