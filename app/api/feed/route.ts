@@ -249,8 +249,8 @@ export async function GET(
     const parsed = parseFeed({
       xml: fetched.body,
       feedUrl,
+      baseUrl: fetched.finalUrl,
       fallbackSourceName: fallbackName,
-      now: new Date(),
     });
     if (!parsed.ok) {
       return errorResponse(feedUrl, parsed.errorCode, parsed.message);

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./test/register-alias.mjs --test \"lib/**/*.test.ts\""
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",

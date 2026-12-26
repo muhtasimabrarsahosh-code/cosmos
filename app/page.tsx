@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { legacyIdMap, migrateBookmarkIds, migrateSavedItems, toLegacyId } from "@/lib/feeds/bookmarks";
 import { CONTENT_TYPES, SOURCE_TYPES } from "@/lib/feeds/types";
 import type { ContentItem, ContentType, FeedErrorCode, SourceType } from "@/lib/feeds/types";
 
@@ -315,9 +316,10 @@ function sanitizeContentItem(value: unknown): ContentItem | null {
   if (typeof sourceName !== "string") return null;
   if (typeof type !== "string" || !(CONTENT_TYPES as readonly string[]).includes(type)) return null;
   if (typeof description !== "string") return null;
-  if (typeof publishedAt !== "string") return null;
-  const published = Date.parse(publishedAt);
-  if (!Number.isFinite(published)) return null;
+  // A missing date is allowed (the item is undated), but a malformed one is not.
+  if (publishedAt !== undefined && typeof publishedAt !== "string") return null;
+  const published = publishedAt === undefined ? null : Date.parse(publishedAt);
+  if (published !== null && !Number.isFinite(published)) return null;
   if (typeof url !== "string") return null;
 
   const safeUrl = toSafeLink(url);
@@ -329,12 +331,15 @@ function sanitizeContentItem(value: unknown): ContentItem | null {
     sourceName: sourceName.slice(0, 200) || "Unknown source",
     type: type as ContentType,
     description: description.slice(0, 1000),
-    publishedAt: new Date(published).toISOString(),
     url: safeUrl,
   };
+  if (published !== null) item.publishedAt = new Date(published).toISOString();
 
   const thumbnailUrl = toSafeThumbnailUrl(value.thumbnailUrl);
   if (thumbnailUrl) item.thumbnailUrl = thumbnailUrl;
+
+  const legacyId = toLegacyId(value.legacyId, id);
+  if (legacyId) item.legacyId = legacyId;
 
   return item;
 }
@@ -591,6 +596,12 @@ const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
 
 function formatDate(iso: string): string {
   return DATE_FORMATTER.format(new Date(iso));
+}
+
+/** Sort value for an item's date. Missing or invalid dates count as oldest, so they sort last. */
+function publishedTime(item: ContentItem): number {
+  const time = Date.parse(item.publishedAt ?? "");
+  return Number.isFinite(time) ? time : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -968,8 +979,12 @@ function ContentCard({
         <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-neutral-100 pt-4">
           <div className="min-w-0 text-xs text-neutral-500">
             <span className="font-medium text-neutral-700">{item.sourceName}</span>
-            <span className="mx-1.5 text-neutral-300">·</span>
-            <time dateTime={item.publishedAt}>{formatDate(item.publishedAt)}</time>
+            {item.publishedAt && (
+              <>
+                <span className="mx-1.5 text-neutral-300">·</span>
+                <time dateTime={item.publishedAt}>{formatDate(item.publishedAt)}</time>
+              </>
+            )}
           </div>
           <a
             href={item.url}
@@ -1650,6 +1665,13 @@ export default function Home() {
           ...prev,
           [target.id]: { url: target.url, name: target.name, state },
         }));
+
+        // Some item ids have changed, so items saved under a previous id move to the current one.
+        if (state.status === "ok") {
+          const idMap = legacyIdMap(state.items);
+          setBookmarkIds((prev) => migrateBookmarkIds(prev, idMap));
+          setSavedSnapshots((prev) => migrateSavedItems(prev, idMap));
+        }
       })
     ).then(() => {
       if (!controller.signal.aborted && isCurrentRun()) setRssRefreshing(false);
@@ -1827,7 +1849,7 @@ export default function Home() {
       liveItems.push(item);
     }
   }
-  liveItems.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  liveItems.sort((a, b) => publishedTime(b) - publishedTime(a));
 
   const displayItems = demoMode ? FEED_ITEMS : liveItems;
 

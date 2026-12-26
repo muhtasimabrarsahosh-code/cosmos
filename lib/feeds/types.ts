@@ -17,14 +17,16 @@ export type ContentType = (typeof CONTENT_TYPES)[number];
 export type ContentItem = {
   /** Stable id. Real items get a hash of the feed URL and entry guid or link. */
   id: string;
+  /** The id this item had before numeric references were decoded. Set only if it differs from id. */
+  legacyId?: string;
   title: string;
   /** Name of the feed (or the demo source) the item came from. */
   sourceName: string;
   type: ContentType;
   /** Plain text only. HTML is stripped before it reaches the client. */
   description: string;
-  /** ISO 8601 date string, for example "2026-11-27T09:00:00.000Z". */
-  publishedAt: string;
+  /** ISO 8601 date string, for example "2026-11-27T09:00:00.000Z". Missing if the source gave no valid date. */
+  publishedAt?: string;
   /** Original link. Only http(s) URLs are allowed. */
   url: string;
   thumbnailUrl?: string;

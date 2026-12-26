@@ -350,6 +350,8 @@ function isFeedContentType(header: string | null): boolean {
 async function readBodyWithLimit(response: Response, signal: AbortSignal): Promise<string> {
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_FEED_BYTES) {
+    // Release the connection. A failure here must not replace the "too large" error.
+    await response.body?.cancel().catch(() => {});
     throw new FeedFailure("too_large", "This feed is too large to load.");
   }
 
